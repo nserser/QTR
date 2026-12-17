@@ -1,0 +1,56 @@
+{
+  "status": "new research suite; not legacy interoperability or certified security",
+  "n": 512,
+  "q": 12289,
+  "sigma1": 105,
+  "sigma2": 53,
+  "C0": "101/20",
+  "norm_squared": 9000000,
+  "max_coefficient": 2047,
+  "codec_bytes": 500,
+  "embedded_bytes": 200,
+  "raw_h2_bytes": 886,
+  "trial_cap": 3000,
+  "leaf_width_squared": [
+    "4/25",
+    "4"
+  ],
+  "auxiliary": {
+    "name": "SQIsign Round-3 p324_3 official Broadwell C",
+    "pk": 83,
+    "sk": 270,
+    "signature": 200,
+    "suffix": 0
+  },
+  "profiles": [
+    {
+      "header": 51,
+      "id": "QTR-E01-v1-r13-SQIsign-p324-3",
+      "radix": 13,
+      "salt_bytes": 31,
+      "tag_bytes": 34,
+      "radius": 472,
+      "signature_bytes": 535
+    },
+    {
+      "header": 52,
+      "id": "QTR-E01-v1-r16-SQIsign-p324-3",
+      "radix": 16,
+      "salt_bytes": 56,
+      "tag_bytes": 56,
+      "radius": 383,
+      "signature_bytes": 557
+    }
+  ],
+  "wire": {
+    "frame": "concatenate four-byte BE length and bytes for each field",
+    "pk_l": "512 coefficients in order, 14-bit MSB-first big-endian",
+    "M": "frame(suite_id,pk_l,pk_a,message)",
+    "X": "frame(M,suffix)",
+    "H1": "SHAKE256(frame(QTR-E01-H1,X,salt,u),tag_bytes)",
+    "H2": "SHAKE256(frame(QTR-E01-H2,X,tag),886), BE integer, reject >= floor(2^7088/q^512)*q^512, least significant radix-q digits first",
+    "payload": "BE integer salt||200-byte u, least significant radix digits first",
+    "signature": "header||tag||500-byte canonical codec (empty auxiliary suffix)"
+  },
+  "candidate_law": "independent 256-bit ceiling-weight integer Gaussian on [-64,64], exact uniform integer-weight draws; odd parities; exact energy and dual bound; floating spectral screen and bounded solver rejection are explicitly part of new executable law; modular invertibility; exact NTRU equation; abs(F,G)<=127; exact weighted tree, leaf and Arb envelope checks; cap 4096 default, explicit failure"
+}
