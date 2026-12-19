@@ -29,26 +29,14 @@ void qtr_verify_free(void *p){free(p);}
 /* Candidate from approximate ratio, *always* checked by exact GMP inequalities.
  * Failed estimate falls back to exact floor division. No error tolerance. */
 static unsigned sym(unsigned long x){unsigned lo=0,hi=W;while(hi-lo>1){unsigned m=(lo+hi)/2;if(cumulative[m]<=x)lo=m;else hi=m;}return lo;}
+#include "codec_optimized.h"
 static int decode_impl(const uint8_t *wire,int32_t *s,int speculative){mpz_t a,d,r,next,D,tmp;mpz_inits(a,d,r,next,D,tmp,NULL);mpz_import(a,B,1,1,1,0,wire);mpz_mul_2exp(a,a,1);mpz_add_ui(a,a,1);mpz_set_ui(d,1);mpz_mul_2exp(d,d,4001);int ok=1;
  for(unsigned i=0;i<N;i++){mpz_mul_ui(a,a,U);unsigned j=0;int good=0;if(speculative){long ea,ed;double aa=mpz_get_d_2exp(&ea,a),dd=mpz_get_d_2exp(&ed,d);double x=ldexp(aa/dd,(int)(ea-ed));if(x>=0&&x<(double)U){j=sym((unsigned long)x);mpz_mul_ui(next,d,cumulative[j+1]-cumulative[j]);mpz_set(r,a);mpz_submul_ui(r,d,cumulative[j]);good=mpz_sgn(r)>=0&&mpz_cmp(r,next)<0;}}
  if(!good){mpz_fdiv_q(tmp,a,d);if(!mpz_fits_ulong_p(tmp)||mpz_get_ui(tmp)>=U){ok=0;break;}j=sym(mpz_get_ui(tmp));mpz_mul_ui(next,d,cumulative[j+1]-cumulative[j]);mpz_set(r,a);mpz_submul_ui(r,d,cumulative[j]);if(mpz_sgn(r)<0||mpz_cmp(r,next)>=0){ok=0;break;}}
  s[i]=(int)j-2047;mpz_swap(a,r);mpz_swap(d,next);}
  if(ok){mpz_ui_pow_ui(D,U,N);mpz_mul_ui(tmp,D,3);ok=mpz_cmp(a,D)>=0&&mpz_cmp(a,tmp)<0;mpz_sub(tmp,d,D);ok=ok&&mpz_cmp(a,tmp)<=0;}
  mpz_clears(a,d,r,next,D,tmp,NULL);return ok;}
-/* Second block route: exact small-state recurrence, recover its affine map
- * from the initial and final states, then certify on the full residual. */
-static int decode_block2(const uint8_t *wire,int32_t *s,unsigned block,unsigned precision){
- mpz_t a,d,aa,dd,a0,d0,r,next,D,tmp,L,P,Ub;mpz_inits(a,d,aa,dd,a0,d0,r,next,D,tmp,L,P,Ub,NULL);mpz_import(a,B,1,1,1,0,wire);mpz_mul_2exp(a,a,1);mpz_add_ui(a,a,1);mpz_set_ui(d,1);mpz_mul_2exp(d,d,4001);int ok=1;
- for(unsigned i=0;i<N;){unsigned b=N-i<block?N-i:block;mp_bitcnt_t db=mpz_sizeinbase(d,2),shift=db>precision?db-precision:0;mpz_fdiv_q_2exp(a0,a,shift);mpz_fdiv_q_2exp(d0,d,shift);mpz_set(aa,a0);mpz_set(dd,d0);unsigned n=0;
-  for(;n<b;n++){long ea,ed;double av=mpz_get_d_2exp(&ea,aa),dv=mpz_get_d_2exp(&ed,dd);double x=ldexp(av/dv*(double)U,(int)(ea-ed));if(!(x>=0&&x<(double)U))break;unsigned j=sym((unsigned long)x);s[i+n]=(int)j-2047;mpz_mul_ui(aa,aa,U);mpz_submul_ui(aa,dd,cumulative[j]);mpz_mul_ui(dd,dd,cumulative[j+1]-cumulative[j]);if(mpz_sgn(aa)<0||mpz_cmp(aa,dd)>=0)break;}
-  int good=0;if(n==b){mpz_ui_pow_ui(Ub,U,b);mpz_mul(L,a0,Ub);mpz_sub(L,L,aa);mpz_divexact(L,L,d0);mpz_divexact(P,dd,d0);mpz_mul(r,a,Ub);mpz_submul(r,d,L);mpz_mul(next,d,P);good=mpz_sgn(r)>=0&&mpz_cmp(r,next)<0;}
-  if(good){mpz_swap(a,r);mpz_swap(d,next);i+=b;continue;}
-  for(unsigned z=0;z<b;z++){mpz_mul_ui(a,a,U);mpz_fdiv_q(tmp,a,d);if(!mpz_fits_ulong_p(tmp)||mpz_get_ui(tmp)>=U){ok=0;break;}unsigned j=sym(mpz_get_ui(tmp));mpz_submul_ui(a,d,cumulative[j]);mpz_mul_ui(d,d,cumulative[j+1]-cumulative[j]);s[i++]=(int)j-2047;}if(!ok)break;
- }
- if(ok){mpz_ui_pow_ui(D,U,N);mpz_mul_ui(tmp,D,3);ok=mpz_cmp(a,D)>=0&&mpz_cmp(a,tmp)<0;mpz_sub(tmp,d,D);ok=ok&&mpz_cmp(a,tmp)<=0;}
- mpz_clears(a,d,aa,dd,a0,d0,r,next,D,tmp,L,P,Ub,NULL);return ok;
-}
-int qtr_verify_decode(const uint8_t *wire,int32_t *s){return wire&&s&&decode_block2(wire,s,64,576);}
+int qtr_verify_decode(const uint8_t *wire,int32_t *s){return wire&&s&&qtr_codec_stream_decode(wire,s);}
 int qtr_verify_decode_exact(const uint8_t *wire,int32_t *s){return wire&&s&&decode_impl(wire,s,0);}
 int qtr_verify_mask(const uint8_t *raw,int32_t *out){if(!raw||!out)return 0;mpz_t x,K,T;mpz_inits(x,K,T,NULL);mpz_import(x,886,1,1,1,0,raw);mpz_ui_pow_ui(K,Q,N);mpz_set_ui(T,1);mpz_mul_2exp(T,T,7088);mpz_fdiv_q(T,T,K);mpz_mul(T,T,K);int ok=mpz_cmp(x,T)<0;if(ok){mpz_mod(x,x,K);const unsigned long q4=(unsigned long)Q*Q*Q*Q;for(unsigned i=0;i<N;i+=4){unsigned long r=mpz_fdiv_q_ui(x,x,q4);for(unsigned j=0;j<4;j++){out[i+j]=r%Q;r/=Q;}}}mpz_clears(x,K,T,NULL);return ok;}
 static int recover_target(unsigned id,const int32_t *y,uint8_t *payload,int32_t *s1,uint64_t *norm){const suite_t *p=suite(id);if(!p||!y||!payload)return 0;unsigned ds[N];for(unsigned i=0;i<N;i++){if(y[i]<0||y[i]>=Q)return 0;unsigned j=p->radix*(unsigned)y[i]/Q,k=(j+1)%p->radix;int a=center((int)(j*Q/p->radix)-y[i]),b=center((int)(k*Q/p->radix)-y[i]);int v=a>=-(int)p->radius&&a<=(int)p->radius,w=b>=-(int)p->radius&&b<=(int)p->radius;if(v==w)return 0;ds[i]=v?j:k;int r=v?a:b;if(s1)s1[i]=r;if(norm)*norm+=(int64_t)r*r;}

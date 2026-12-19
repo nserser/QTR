@@ -17,12 +17,15 @@ The suite profiles are:
 
 The combined public key consists of both public keys (979 bytes when concatenated). Both suites use the same 200-byte SQIsign p324_3 signature. Suite framing, hash domains, encodings, dimensions, and parameter values are defined in [`config/profiles.json`](config/profiles.json). The wire identifiers are specific to this research construction and do not claim compatibility with other QTR implementations.
 
+The response codec keeps the canonical 500-byte format. Signing uses a certified reverse streaming encoder and invokes the exact GMP encoder for ambiguous boundary cases. Verification uses direct-limb block candidates, then checks each candidate against the exact affine interval; uncertain blocks are recursively refined and ultimately decoded with exact arithmetic. Neither path changes the signature format or acceptance conditions.
+
 ## Repository contents
 
 - `src/keygen.py`, `src/sampler.py`: lattice key generation, exact rational geometry, and reference sampling.
-- `src/signer.c`, `src/signer.py`: native factorized rejection-corrected signer with a same-coin exact fallback. Python/FLINT performs exact key preparation and fallback.
-- `src/verifier.c`, `src/native.c`, `src/native.py`, `src/qtr.py`: public verification and reference arithmetic/framing. The primary verifier is native C; Python provides bindings and reference routines.
+- `src/signer.c`, `src/signer.py`: native factorized rejection-corrected signer with a same-coin exact fallback and optimized canonical response encoder. Python/FLINT performs exact key preparation and fallback.
+- `src/verifier.c`, `src/codec_optimized.h`, `src/codec_info.h`, `src/native.c`, `src/native.py`, `src/qtr.py`: public verification, exact-checked response decoding, and reference arithmetic/framing. The primary verifier is native C; Python provides bindings and reference routines.
 - `src/auxiliary.py`, `src/sqi_adapter.c`: adapter for the upstream detached SQIsign API.
+- `scripts/benchmark.py`, `scripts/run_benchmark.sh`: reproducible timing run for codec, signing, verification, and setup.
 - `third_party/sqisign/`: source archive and its upstream Apache-2.0 license and notice.
 - `examples/demo.py`: fresh-key sign-and-verify example.
 - `SECURITY.md`, `PROVENANCE.md`: security status, attribution, and licensing information.
@@ -74,6 +77,24 @@ assert Native().verify(SQI13, prepared.pk, aux_pk, message, signature, aux.verif
 ```
 
 `secret_coefficients` and `aux_sk` are private key material. The example keeps them in process memory only; Python does not provide reliable zeroization. The signer may return `None` if the capped signing loop finds no acceptable response. Native or exact-fallback errors are raised explicitly. The raw auxiliary signature returned by the signer is intended for internal use.
+
+## Performance benchmark
+
+After building the native libraries, run the benchmark from the repository root:
+
+```sh
+./scripts/run_benchmark.sh --suite 13 --samples 10 --warmup 2
+```
+
+Use `--suite 16` for the other profile. The script generates one fresh lattice key and one fresh SQIsign keypair, then reuses them for the timed samples. It records standalone response encode/decode timings as well as end-to-end signing and public verification timings. Signing includes detached SQIsign signing; verification includes detached SQIsign verification. Key generation and signer preparation are timed separately in the summary.
+
+Each run writes `measurements.csv` and `summary.json` to a timestamped directory under `benchmark-results/`. Set `--output-dir PATH` to choose another new directory. `--samples`, `--warmup`, `--key-cap`, `--sign-cap`, and `--message` can be adjusted; for example:
+
+```sh
+./scripts/run_benchmark.sh --suite 16 --samples 30 --warmup 5 --output-dir benchmark-results/sqi16-run
+```
+
+These are local timing measurements for this implementation and machine. For comparisons, run the same sample and warmup counts under the same machine conditions; this repository does not bundle baseline implementations.
 
 ## License
 

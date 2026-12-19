@@ -102,11 +102,12 @@ int qtr_sign_proposal(const signkey_t *k,const int32_t *target,const uint8_t *co
  iconv(k->g,k1,a);iconv(k->G,k2,b);for(int i=0;i<N;i++){int64_t x=cp[i]+a[i]+b[i];if(x<INT32_MIN||x>INT32_MAX)return -2;s1[i]=(int32_t)x;}
  iconv(k->f,k1,a);iconv(k->F,k2,b);for(int i=0;i<N;i++){int64_t x=-a[i]-b[i];if(x<INT32_MIN||x>INT32_MAX)return -2;s2[i]=(int32_t)x;}return 1;
 }
-static int encode_response(const int32_t *s,uint8_t *wire){mpz_t l,p,d,k,tmp;mpz_inits(l,p,d,k,tmp,NULL);mpz_set_ui(p,1);mpz_set_ui(d,1);int ok=0;
+static int encode_response_exact(const int32_t *s,uint8_t *wire){mpz_t l,p,d,k,tmp;mpz_inits(l,p,d,k,tmp,NULL);mpz_set_ui(p,1);mpz_set_ui(d,1);int ok=0;
  for(int i=0;i<N;i++){if(s[i]<-2047||s[i]>2047)goto end;int j=s[i]+2047;mpz_mul_ui(l,l,U);mpz_addmul_ui(l,p,cumulative[j]);mpz_mul_ui(p,p,cumulative[j+1]-cumulative[j]);mpz_mul_ui(d,d,U);}
  mpz_mul_2exp(k,l,4000);mpz_cdiv_q(k,k,d);mpz_add_ui(tmp,k,1);mpz_mul(tmp,tmp,d);mpz_add(l,l,p);mpz_mul_2exp(l,l,4000);if(mpz_cmp(tmp,l)>0||mpz_sizeinbase(k,2)>4000)goto end;
  memset(wire,0,B);size_t n=0;uint8_t buf[B];mpz_export(buf,&n,1,1,1,0,k);memcpy(wire+B-n,buf,n);ok=1;
  end:mpz_clears(l,p,d,k,tmp,NULL);return ok;}
+static int encode_response(const int32_t *s,uint8_t *wire){int q=qtr_codec_stream_encode(s,wire);return q<0?encode_response_exact(s,wire):q;}
 int qtr_sign_encode(const int32_t *s,uint8_t *wire){return s&&wire&&encode_response(s,wire);}
 static void add_target(const suite_t *s,const uint8_t *payload,int32_t *a){mpz_t x;mpz_init(x);mpz_import(x,s->salt+200,1,1,1,0,payload);for(int i=0;i<N;i++){unsigned long d=mpz_fdiv_q_ui(x,x,s->radix);a[i]=modq(a[i]+d*Q/s->radix);}mpz_clear(x);}
 /* 1 signature, 0 cap abort, -2 explicit resource/error. No hidden retries on ambiguity. */
